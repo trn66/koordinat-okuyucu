@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1f5f8b">
+<title>Koordinat Okuyucu — Bilgisayar</title>
+<link rel="manifest" href="masaustu.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="masaustu.css">
+</head>
+<body>
+<header class="tb">
+  <b class="brand">Koordinat Okuyucu</b>
+  <label class="btn primary" title="Resim veya PDF aç">📂 Dosya Aç
+    <input id="inFile" type="file" accept="image/*,.pdf,application/pdf" hidden>
+  </label>
+  <span id="pageNav" class="grp" hidden>
+    <button id="pgPrev" title="Önceki sayfa">‹</button>
+    <span id="pgInfo">1 / 1</span>
+    <button id="pgNext" title="Sonraki sayfa">›</button>
+  </span>
+  <span class="grp">
+    <button id="zOut" title="Uzaklaştır">−</button>
+    <button id="zFit" title="Sayfayı sığdır">Sığdır</button>
+    <button id="zIn" title="Yakınlaştır">+</button>
+    <button id="rot" title="90° döndür">↻</button>
+  </span>
+  <span class="grp">
+    <button id="rgAll" title="Bütün sayfayı bölge yap">Tüm sayfa</button>
+    <button id="rgDel" title="Seçili bölgeyi sil (Delete)">Bölgeyi sil</button>
+    <button id="rgClear">Bölgeleri temizle</button>
+  </span>
+  <button id="btnRead" class="primary big" title="Bölgeleri oku (Enter)">▶ Oku</button>
+  <span class="fill"></span>
+  <button id="btnSettings" title="Ayarlar">⚙</button>
+</header>
+
+<div class="main">
+  <section id="viewer" class="viewer">
+    <canvas id="cv"></canvas>
+    <div id="drop" class="drop">
+      <div>
+        <div class="dropIcon">📄</div>
+        <b>Resim veya PDF dosyasını buraya sürükleyin</b><br>
+        ya da üstteki <b>Dosya Aç</b> düğmesine basın
+      </div>
+    </div>
+    <div id="hint" class="hint" hidden>
+      Sürükle: bölge çiz · Köşe: ayarla · Tekerlek: yakınlaştır · Sağ tuş: kaydır · Del: sil · Enter: oku
+    </div>
+  </section>
+
+  <aside class="panel">
+    <label class="nameRow">Dosya adı
+      <input id="fileName" type="text" placeholder="ör. parsel_12" autocomplete="off">
+    </label>
+
+    <div class="listHead">
+      <div><b id="count">0</b> nokta <span id="warnCount" class="warnTxt"></span></div>
+      <label class="chk"><input type="checkbox" id="onlyWarn"> sadece şüpheliler</label>
+    </div>
+
+    <div id="preview" class="preview" hidden>
+      <img id="pvImg" alt="">
+      <div id="pvWhy" class="warnTxt"></div>
+      <div id="pvAlt" class="alt" hidden>Diğer okuma: <code id="pvAltTxt"></code> <button id="pvAltUse">Bunu kullan</button></div>
+    </div>
+
+    <div id="failedBox" class="failed" hidden>
+      <div class="failedHead"><b>Okunamayan satırlar</b> <button id="btnFailedClose" class="link">kapat</button></div>
+      <div id="failedList"></div>
+    </div>
+
+    <div class="tableWrap">
+      <table id="tbl">
+        <thead><tr><th>#</th><th>Nokta</th><th>Y</th><th>X</th><th>Z</th><th></th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+      <p id="empty" class="empty">Henüz nokta yok. Soldan bölge seçip <b>Oku</b>'ya basın.</p>
+    </div>
+
+    <div class="tools">
+      <button id="btnAdd">+ Satır</button>
+      <button id="btnUndo">↶ Son okumayı geri al</button>
+      <button id="btnClear" class="danger">Listeyi temizle</button>
+    </div>
+
+    <div class="save">
+      <button id="btnSave" class="primary big">💾 Kaydet (önce TXT, sonra NCN)</button>
+      <div class="small">Kayıt klasörü: <span id="dirName">seçilmedi</span> <button id="btnDir" class="link">değiştir</button></div>
+    </div>
+  </aside>
+</div>
+
+<div id="busy" class="modal" hidden>
+  <div class="card center">
+    <div id="busyTxt">Okunuyor…</div>
+    <div class="progress"><div id="busyBar"></div></div>
+  </div>
+</div>
+
+<div id="settings" class="modal" hidden>
+  <div class="card">
+    <h2>Ayarlar</h2>
+    <label>Y tam hane sayısı <input id="stY" type="number" min="3" max="9"></label>
+    <label>X tam hane sayısı <input id="stX" type="number" min="3" max="9"></label>
+    <label class="chk"><input id="stZ" type="checkbox"> Z (yükseklik) değerini oku</label>
+    <p class="small">Tam haneden sonraki rakamlar ondalık sayılır ve nokta ile yazılır. Haneler arasındaki nokta/virgül yok sayılır.</p>
+    <div class="row"><button id="stOk" class="primary">Tamam</button></div>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="lib/tesseract.min.js"></script>
+<script src="parse.js"></script>
+<script src="core.js"></script>
+<script src="masaustu.js"></script>
+</body>
+</html>

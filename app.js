@@ -19,42 +19,10 @@
     localStorage.setItem(LS.name, $('fileName').value);
   }
 
-  // ---------- kontroller ----------
-  function reY() { return new RegExp('^[1-9]\\d{' + (settings.yDigits - 1) + '}(\\.\\d+)?$'); }
-  function reX() { return new RegExp('^[1-9]\\d{' + (settings.xDigits - 1) + '}(\\.\\d+)?$'); }
-  const reZ = /^-?\d+(\.\d+)?$/;
-
-  function checkAll() {
-    const ry = reY(), rx = reX();
-    const names = new Map();
-    points.forEach((p) => names.set(p.name, (names.get(p.name) || 0) + 1));
-    // komşu noktalara göre konum kontrolü
-    const xy = points.map((p) => (ry.test(p.y) && rx.test(p.x) ? [parseFloat(p.y), parseFloat(p.x)] : null));
-    const steps = [];
-    for (let i = 0; i + 1 < xy.length; i++) if (xy[i] && xy[i + 1]) steps.push(dist(xy[i], xy[i + 1]));
-    steps.sort((a, b) => a - b);
-    const med = steps.length ? steps[steps.length >> 1] : 0;
-    const lim = Math.max(med * 8, 200);
-    points.forEach((p, i) => {
-      const bad = [], warn = [];
-      if (!p.name) bad.push('nokta adı yok');
-      if (!ry.test(p.y)) bad.push('Y ' + settings.yDigits + ' haneli değil');
-      if (!rx.test(p.x)) bad.push('X ' + settings.xDigits + ' haneli değil');
-      if (p.z && !reZ.test(p.z)) bad.push('Z hatalı');
-      if (p.name && names.get(p.name) > 1) warn.push('aynı ad tekrar ediyor');
-      if (p.alt) warn.push('iki okuma farklı');
-      if (p.single) warn.push('yalnız bir okumada bulundu');
-      if (xy[i] && steps.length >= 3) {
-        const a = xy[i - 1], b = xy[i + 1];
-        const far = (q) => q && dist(q, xy[i]) > lim;
-        if ((a && b && far(a) && far(b) && dist(a, b) <= lim) || (!a && b && far(b) && xy[i + 2] && dist(b, xy[i + 2]) <= lim) || (!b && a && far(a) && xy[i - 2] && dist(a, xy[i - 2]) <= lim))
-          warn.push('konum diğerlerinden çok uzak');
-      }
-      p._st = bad.length ? 'bad' : warn.length && !p.ok ? 'warn' : '';
-      p._why = bad.concat(p.ok ? [] : warn).join(', ');
-    });
-  }
-  function dist(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); }
+  // ---------- kontroller (core.js) ----------
+  const C = KoorCore, dist = C.dist, clamp = C.clamp;
+  const reY = () => C.reY(settings), reX = () => C.reX(settings), reZ = C.reZ;
+  function checkAll() { C.check(points, settings); }
 
   // ---------- liste ----------
   function render() {
@@ -125,21 +93,16 @@
     p.name = $('edName').value.trim(); p.y = normNum($('edY').value); p.x = normNum($('edX').value); p.z = normNum($('edZ').value);
     p.ok = true; p.alt = null; p.single = false;
   }
+  const curEd = () => ({ name: $('edName').value, y: $('edY').value, x: $('edX').value, z: $('edZ').value });
   $('edAlt').onclick = () => {
-    const p = points[edIndex]; if (!p.alt) return;
-    const a = p.alt, cur = { name: $('edName').value, y: $('edY').value, x: $('edX').value, z: $('edZ').value };
-    const other = cur.name === a.name && cur.y === a.y && cur.x === a.x && cur.z === a.z ? { name: a.name0, y: a.y0, x: a.x0, z: a.z0 } : a;
-    $('edName').value = other.name; $('edY').value = other.y; $('edX').value = other.x; $('edZ').value = other.z || '';
+    const o = C.otherRead(points[edIndex], curEd()); if (!o) return;
+    $('edName').value = o.name; $('edY').value = o.y; $('edX').value = o.x; $('edZ').value = o.z || '';
     validateEd(); showAlt();
   };
   function showAlt() {
-    const p = points[edIndex], a = p && p.alt;
-    $('edAltBox').hidden = !a;
-    if (!a) return;
-    const cur = { name: $('edName').value, y: $('edY').value, x: $('edX').value, z: $('edZ').value };
-    const other = cur.name === a.name && cur.y === a.y && cur.x === a.x && cur.z === a.z ? { name: a.name0, y: a.y0, x: a.x0, z: a.z0 } : a;
-    const f = (o) => [o.name, o.y, o.x, o.z].filter((v) => v).join('  ');
-    $('edAltTxt').textContent = f(other);
+    const p = points[edIndex], o = p && C.otherRead(p, curEd());
+    $('edAltBox').hidden = !o;
+    if (o) $('edAltTxt').textContent = [o.name, o.y, o.x, o.z].filter((v) => v).join('  ');
   }
   $('edOk').onclick = () => { saveEd(); $('editor').hidden = true; render(); };
   $('edCancel').onclick = () => { $('editor').hidden = true; };
@@ -226,19 +189,8 @@
   }
 
   // ---------- resim yükleme ----------
-  const MAX_SIDE = 4200;
-  async function loadImage(file) {
-    let bmp;
-    try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
-    catch (e) {
-      bmp = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(file); });
-    }
-    const w = bmp.width, h = bmp.height, s = Math.min(1, MAX_SIDE / Math.max(w, h));
-    const c = document.createElement('canvas');
-    c.width = Math.round(w * s); c.height = Math.round(h * s);
-    c.getContext('2d', { willReadFrequently: true }).drawImage(bmp, 0, 0, c.width, c.height);
-    return c;
-  }
+  const loadImage = (f) => C.loadImage(f, 4200);
+  const warmOcr = C.warmOcr;
   async function onFile(e) {
     const f = e.target.files && e.target.files[0];
     e.target.value = '';
@@ -389,7 +341,6 @@
     const ip = toI(p.x, p.y);
     view = { s, tx: p.x - ip.x * s, ty: p.y - ip.y * s }; draw();
   }, { passive: false });
-  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 
   $('pkCancel').onclick = () => { $('picker').hidden = true; src = null; };
   $('pkAdd').onclick = () => {
@@ -403,262 +354,33 @@
     quads.splice(sel, 1); sel = Math.max(0, sel - 1); draw();
   };
   $('pkRot').onclick = () => {
-    const c = document.createElement('canvas'); c.width = src.height; c.height = src.width;
-    const g = c.getContext('2d', { willReadFrequently: true }); g.translate(c.width, 0); g.rotate(Math.PI / 2); g.drawImage(src, 0, 0);
     const H = src.height;
-    quads = quads.map((q) => { const r = q.map((p) => ({ x: H - p.y, y: p.x })); return [r[3], r[0], r[1], r[2]]; });
-    src = c; fit(); draw();
+    quads = quads.map((q) => C.rotateQuad(q, H));
+    src = C.rotate90(src); fit(); draw();
   };
   $('pkRead').onclick = () => readRegions();
 
-  // ---------- perspektif düzeltme ----------
-  function homography(from, to) { // from[i] -> to[i], 4 nokta
-    const A = [], B = [];
-    for (let i = 0; i < 4; i++) {
-      const { x, y } = from[i], u = to[i].x, v = to[i].y;
-      A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); B.push(u);
-      A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); B.push(v);
-    }
-    const h = solve(A, B); h.push(1); return h;
-  }
-  function solve(A, B) {
-    const n = B.length;
-    for (let i = 0; i < n; i++) {
-      let m = i; for (let k = i + 1; k < n; k++) if (Math.abs(A[k][i]) > Math.abs(A[m][i])) m = k;
-      [A[i], A[m]] = [A[m], A[i]]; [B[i], B[m]] = [B[m], B[i]];
-      for (let k = i + 1; k < n; k++) { const f = A[k][i] / A[i][i]; for (let j = i; j < n; j++) A[k][j] -= f * A[i][j]; B[k] -= f * B[i]; }
-    }
-    const x = new Array(n);
-    for (let i = n - 1; i >= 0; i--) { let s = B[i]; for (let j = i + 1; j < n; j++) s -= A[i][j] * x[j]; x[i] = s / A[i][i]; }
-    return x;
-  }
-  // seçili dörtgeni düz, gri ve kontrastı artırılmış bir dikdörtgene çevir
-  const TEXT_H = 34; // okuma için hedef rakam yüksekliği (piksel)
-  function warp(q) {
-    const L = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-    const w0 = Math.max(L(q[0], q[1]), L(q[3], q[2])), h0 = Math.max(L(q[0], q[3]), L(q[1], q[2]));
-    // önce küçük bir ön izlemeyle yazı boyunu ölç, sonra yazıyı hedef boya getirecek ölçekle düzelt
-    let s0 = clamp(1400 / w0, 0.4, 4);
-    if (w0 * h0 * s0 * s0 > 3e6) s0 = Math.sqrt(3e6 / (w0 * h0));
-    const pre = warpGray(q, s0);
-    const pink = binarize(pre.out, pre.W, pre.H);
-    removeLines(pink, pre.W, pre.H);
-    const th = textHeight(pink, pre.W, pre.H);
-    let s = th ? s0 * TEXT_H / th : clamp(2000 / w0, 0.6, 3.5);
-    s = clamp(s, 0.4, 5);
-    if (w0 * h0 * s * s > 9e6) s = Math.sqrt(9e6 / (w0 * h0));
-    const { out, W, H, hist } = warpGray(q, s);
-    return finish(out, W, H, hist);
-  }
-  // rakam yüksekliği: ufak lekeler hariç dikey koşuların %90'lık değeri
-  function textHeight(ink, W, H) {
-    const hist = new Uint32Array(H + 1);
-    for (let x = 0; x < W; x++) {
-      let run = 0;
-      for (let y = 0; y <= H; y++) {
-        if (y < H && ink[y * W + x]) run++;
-        else { if (run >= 3) hist[run]++; run = 0; }
-      }
-    }
-    let tot = 0; for (let i = 0; i <= H; i++) tot += hist[i];
-    if (tot < 50) return 0;
-    let acc = 0;
-    for (let i = 0; i <= H; i++) { acc += hist[i]; if (acc >= tot * 0.9) return i; }
-    return 0;
-  }
-  function warpGray(q, s) {
-    const L = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-    const w0 = Math.max(L(q[0], q[1]), L(q[3], q[2])), h0 = Math.max(L(q[0], q[3]), L(q[1], q[2]));
-    const W = Math.max(8, Math.round(w0 * s)), H = Math.max(8, Math.round(h0 * s));
-    const xs = q.map((p) => p.x), ys = q.map((p) => p.y);
-    const bx = Math.max(0, Math.floor(Math.min.apply(null, xs))), by = Math.max(0, Math.floor(Math.min.apply(null, ys)));
-    const bw = Math.min(src.width, Math.ceil(Math.max.apply(null, xs)) + 1) - bx, bh = Math.min(src.height, Math.ceil(Math.max.apply(null, ys)) + 1) - by;
-    const sd = src.getContext('2d').getImageData(bx, by, bw, bh).data;
-    const gray = new Float32Array(bw * bh);
-    for (let i = 0, j = 0; i < gray.length; i++, j += 4) gray[i] = 0.299 * sd[j] + 0.587 * sd[j + 1] + 0.114 * sd[j + 2];
-    const h = homography([{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }], q.map((p) => ({ x: p.x - bx, y: p.y - by })));
-    const out = new Uint8ClampedArray(W * H);
-    const hist = new Uint32Array(256);
-    for (let v = 0; v < H; v++) {
-      for (let u = 0; u < W; u++) {
-        const d = h[6] * u + h[7] * v + 1;
-        const x = (h[0] * u + h[1] * v + h[2]) / d, y = (h[3] * u + h[4] * v + h[5]) / d;
-        const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
-        let g = 255;
-        if (x0 >= 0 && y0 >= 0 && x0 + 1 < bw && y0 + 1 < bh) {
-          const i = y0 * bw + x0;
-          g = (gray[i] * (1 - fx) + gray[i + 1] * fx) * (1 - fy) + (gray[i + bw] * (1 - fx) + gray[i + bw + 1] * fx) * fy;
-        }
-        out[v * W + u] = g; hist[out[v * W + u]]++;
-      }
-    }
-    return { out, W, H, hist };
-  }
-  function finish(out, W, H, hist) {
-    const ink = binarize(out, W, H);
-    const kill = removeLines(ink, W, H);
-    const N = W * H;
-    // 2. okuma için: gri, kontrastı gerilmiş, çizgileri silinmiş görüntü
-    let lo = 0, hi = 255, acc = 0;
-    for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc > N * 0.01) { lo = i; break; } }
-    acc = 0; for (let i = 255; i >= 0; i--) { acc += hist[i]; if (acc > N * 0.01) { hi = i; break; } }
-    if (hi - lo < 20) { lo = 0; hi = 255; }
-    const k = 255 / (hi - lo);
-    const mk = (fn) => {
-      const c = document.createElement('canvas'); c.width = W; c.height = H;
-      const g = c.getContext('2d'), id = g.createImageData(W, H), dd = id.data;
-      for (let i = 0, j = 0; i < N; i++, j += 4) { const val = fn(i); dd[j] = dd[j + 1] = dd[j + 2] = val; dd[j + 3] = 255; }
-      g.putImageData(id, 0, 0);
-      return c;
-    };
-    return {
-      bin: mk((i) => (ink[i] ? 0 : 255)),
-      gray: mk((i) => (kill[i] ? 255 : (out[i] - lo) * k)),
-    };
-  }
-
-  // Yerel ortalamaya göre siyah-beyaz yap (gölge ve ışık farkını yok eder)
-  function binarize(gray, W, H) {
-    const I = new Float64Array((W + 1) * (H + 1));
-    for (let y = 0; y < H; y++) {
-      let row = 0;
-      for (let x = 0; x < W; x++) { row += gray[y * W + x]; I[(y + 1) * (W + 1) + x + 1] = I[y * (W + 1) + x + 1] + row; }
-    }
-    const r = clamp(Math.round(Math.max(W, H) / 70), 10, 60);
-    const ink = new Uint8Array(W * H);
-    for (let y = 0; y < H; y++) {
-      const y0 = Math.max(0, y - r), y1 = Math.min(H, y + r + 1);
-      for (let x = 0; x < W; x++) {
-        const x0 = Math.max(0, x - r), x1 = Math.min(W, x + r + 1);
-        const m = (I[y1 * (W + 1) + x1] - I[y0 * (W + 1) + x1] - I[y1 * (W + 1) + x0] + I[y0 * (W + 1) + x0]) / ((x1 - x0) * (y1 - y0));
-        const v = gray[y * W + x];
-        ink[y * W + x] = v < m - Math.max(10, m * 0.12) ? 1 : 0;
-      }
-    }
-    return ink;
-  }
-
-  // Tablo çizgilerini sil: yazı yüksekliğinden çok uzun yatay/dikey koyu şeritler
-  function removeLines(ink, W, H) {
-    const kill = new Uint8Array(W * H);
-    // 1) uzun yatay çizgiler (harfler bu kadar geniş olmaz)
-    const hLim = Math.max(60, Math.round(W * 0.05));
-    for (let y = 0; y < H; y++) {
-      let s = -1;
-      for (let x = 0; x <= W; x++) {
-        const on = x < W && ink[y * W + x];
-        if (on && s < 0) s = x;
-        if (!on && s >= 0) { if (x - s >= hLim) for (let k = s; k < x; k++) kill[y * W + k] = 1; s = -1; }
-      }
-    }
-    // 2) yatay çizgiler hariç dikey koşuların büyük kısmı ≈ harf boyu
-    const hist = new Uint32Array(H + 1);
-    for (let x = 0; x < W; x++) {
-      let run = 0;
-      for (let y = 0; y <= H; y++) {
-        if (y < H && ink[y * W + x] && !kill[y * W + x]) run++;
-        else { if (run >= 3) hist[run]++; run = 0; }
-      }
-    }
-    let tot = 0; for (let i = 0; i <= H; i++) tot += hist[i];
-    let acc = 0, med = 20;
-    for (let i = 0; i <= H; i++) { acc += hist[i]; if (acc >= tot * 0.97) { med = i; break; } }
-    const vLim = Math.max(16, Math.round(med * 1.7));
-    for (let x = 0; x < W; x++) {           // dikey
-      let s = -1;
-      for (let y = 0; y <= H; y++) {
-        const on = y < H && ink[y * W + x];
-        if (on && s < 0) s = y;
-        if (!on && s >= 0) { if (y - s >= vLim) for (let k = s; k < y; k++) kill[k * W + x] = 1; s = -1; }
-      }
-    }
-    const wide = new Uint8Array(W * H);
-    for (let i = 0; i < W * H; i++) {
-      if (!kill[i]) continue;
-      const x = i % W, y = (i / W) | 0;
-      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
-        const xx = x + dx, yy = y + dy;
-        if (xx >= 0 && yy >= 0 && xx < W && yy < H) { wide[yy * W + xx] = 1; if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) ink[yy * W + xx] = 0; }
-      }
-    }
-    return wide;
-  }
-
-  // ---------- OCR ----------
-  let workerP = null;
-  let progressCb = null;
-  function getWorker() {
-    if (!workerP) {
-      const base = new URL('lib/', location.href).href;
-      workerP = Tesseract.createWorker('eng', 1, {
-        workerPath: base + 'worker.min.js',
-        corePath: base + 'core',
-        langPath: base + 'lang',
-        gzip: true,
-        logger: (m) => progressCb && progressCb(m),
-      }).then(async (w) => {
-        await w.setParameters({
-          tessedit_pageseg_mode: '6',
-          preserve_interword_spaces: '1',
-          tessedit_char_whitelist: '0123456789.,/-_ ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz|',
-        });
-        return w;
-      }).catch((e) => { workerP = null; throw e; });
-    }
-    return workerP;
-  }
-  function warmOcr() { getWorker().catch(() => {}); }
-
-  function snap(canvas, b) {
-    if (!b) return null;
-    const pad = Math.round((b.y1 - b.y0) * 0.35) + 4;
-    const x0 = Math.max(0, b.x0 - pad), y0 = Math.max(0, b.y0 - pad), x1 = Math.min(canvas.width, b.x1 + pad), y1 = Math.min(canvas.height, b.y1 + pad);
-    const w = x1 - x0, h = y1 - y0; if (w < 2 || h < 2) return null;
-    const s = Math.min(1, 900 / w, 80 / h);
-    const c = document.createElement('canvas'); c.width = Math.round(w * s); c.height = Math.round(h * s);
-    c.getContext('2d').drawImage(canvas, x0, y0, w, h, 0, 0, c.width, c.height);
-    return c.toDataURL('image/jpeg', 0.8);
-  }
-
+  // ---------- okuma ----------
   async function readRegions() {
     const regions = quads.map((q) => q.map((p) => ({ x: p.x, y: p.y })));
+    const image = src;
     $('picker').hidden = true;
     busy(true, 'Hazırlanıyor…', 0);
     const total = regions.length;
-    let done = 0;
     try {
-      const w = await getWorker();
       const found = [], failed = [];
-      const ocr = async (img) => {
-        const { data } = await w.recognize(img, {}, { blocks: true });
-        const lines = [];
-        (data.blocks || []).forEach((b) => (b.paragraphs || []).forEach((pa) => (pa.lines || []).forEach((ln) => {
-          lines.push({ text: ln.text, bbox: ln.bbox, words: (ln.words || []).map((wd) => ({ t: wd.text, conf: wd.confidence, bbox: wd.bbox })) });
-        })));
-        return KoorParse.parseLines(lines, settings);
-      };
-      const steps = total * 2;
-      progressCb = (m) => {
-        if (m.status === 'recognizing text') busy(true, 'Okunuyor' + (total > 1 ? ' (' + (Math.floor(done / 2) + 1) + '/' + total + ')' : '') + '…', (done + m.progress) / steps);
-        else if (/load|initializ/.test(m.status)) busy(true, 'Yazı tanıma yükleniyor…', m.progress * 0.1);
-      };
-      for (const q of regions) {
-        busy(true, 'Resim düzeltiliyor…', done / steps);
-        await new Promise((r) => setTimeout(r, 30));
-        const img = warp(q);
-        const A = await ocr(img.bin); done++;
-        const B = await ocr(img.gray); done++;
-        const r = KoorParse.mergeReads(A, B, settings);
-        r.points.forEach((p) => { p.img = snap(img.gray, p.bbox); found.push(p); });
-        r.failed.forEach((f) => failed.push({ text: f.text, img: snap(img.gray, f.bbox) }));
+      for (let k = 0; k < total; k++) {
+        const r = await C.readRegion(image, regions[k], settings, (f, txt) =>
+          busy(true, txt + (total > 1 ? ' (' + (k + 1) + '/' + total + ')' : ''), (k + f) / total));
+        found.push(...r.points); failed.push(...r.failed);
       }
       batchNo++;
       found.forEach((p) => {
-        const np = { id: ++idSeq, name: p.name, y: p.y, x: p.x, z: p.z, alt: p.alt || null, single: !!p.single, batch: batchNo };
+        const np = { id: ++idSeq, name: p.name, y: p.y, x: p.x, z: p.z, alt: p.alt, single: p.single, batch: batchNo };
         if (p.img) snaps.set(np.id, p.img);
         points.push(np);
       });
-      pickByNeighbors(points.filter((p) => p.batch === batchNo));
+      C.pickByNeighbors(points.filter((p) => p.batch === batchNo));
       lastFailed = failed;
       busy(false);
       renderFailed(); render();
@@ -672,21 +394,6 @@
     }
     src = null;
   }
-  // İki okuma farklıysa, komşu noktaların arasına daha iyi oturanı seç
-  function pickByNeighbors(list) {
-    const xy = (o) => { const y = parseFloat(o.y), x = parseFloat(o.x); return isFinite(y) && isFinite(x) ? [y, x] : null; };
-    list.forEach((p, i) => {
-      if (!p.alt) return;
-      const prev = list[i - 1] && xy(list[i - 1]), next = list[i + 1] && xy(list[i + 1]);
-      if (!prev && !next) return;
-      const a = { name: p.name, y: p.y, x: p.x, z: p.z }, b = { name: p.alt.name, y: p.alt.y, x: p.alt.x, z: p.alt.z };
-      const cost = (o) => { const q = xy(o); if (!q) return Infinity; return (prev ? dist(prev, q) : 0) + (next ? dist(q, next) : 0); };
-      if (cost(b) < cost(a) * 0.5) {
-        Object.assign(p, b);
-        p.alt = { name: b.name, y: b.y, x: b.x, z: b.z, name0: a.name, y0: a.y, x0: a.x, z0: a.z };
-      }
-    });
-  }
   function busy(on, txt, p) {
     $('busy').hidden = !on;
     if (txt) $('busyTxt').textContent = txt;
@@ -699,5 +406,5 @@
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   // test için
-  window.__ko = { warp, getWorker, get src() { return src; }, openPicker, loadImage, get points() { return points; }, readRegions, get quads() { return quads; }, set quads(v) { quads = v; draw(); } };
+  window.__ko = { warp: (q) => C.warp(src, q), getWorker: C.getWorker, get src() { return src; }, openPicker, loadImage, get points() { return points; }, readRegions, get quads() { return quads; }, set quads(v) { quads = v; draw(); } };
 })();

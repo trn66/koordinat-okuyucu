@@ -1,12 +1,14 @@
 // Çevrimdışı çalışma: dosyalar ilk açılışta telefona kaydedilir.
 // Uygulama dosyaları: önce internetten (güncel sürüm), yoksa kayıttan.
 // Yazı tanıma dosyaları (büyük): önce kayıttan.
-const CACHE = 'koordinat-v2';
-const APP = ['./', 'index.html', 'style.css', 'app.js', 'parse.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'koordinat-v3';
+const APP = ['./', 'index.html', 'style.css', 'app.js', 'parse.js', 'core.js', 'manifest.webmanifest',
+  'masaustu.html', 'masaustu.css', 'masaustu.js', 'masaustu.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 const LIB = [
   'lib/tesseract.min.js', 'lib/worker.min.js',
   'lib/core/tesseract-core-lstm.wasm.js', 'lib/core/tesseract-core-simd-lstm.wasm.js', 'lib/core/tesseract-core-relaxedsimd-lstm.wasm.js',
   'lib/lang/eng.traineddata.gz',
+  'lib/pdf/pdf.min.mjs', 'lib/pdf/pdf.worker.min.mjs', 'lib/pdf/wasm/jbig2.wasm', 'lib/pdf/wasm/openjpeg.wasm', 'lib/pdf/wasm/qcms_bg.wasm',
 ];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(APP.concat(LIB))).then(() => self.skipWaiting()));
