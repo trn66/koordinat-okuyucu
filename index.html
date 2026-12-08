@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f5f8b">
+<title>Koordinat Okuyucu</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ANA EKRAN -->
+<main id="home">
+  <header class="bar">
+    <h1>Koordinat Okuyucu</h1>
+    <button id="btnSettings" class="icon" aria-label="Ayarlar">⚙</button>
+  </header>
+
+  <section class="actions">
+    <label class="big primary">📷 Fotoğraf Çek
+      <input id="inCamera" type="file" accept="image/*" capture="environment" hidden>
+    </label>
+    <label class="big">🖼 Galeriden Seç
+      <input id="inGallery" type="file" accept="image/*" hidden>
+    </label>
+  </section>
+
+  <section class="listHead">
+    <div><b id="count">0</b> nokta <span id="warnCount" class="warnTxt"></span></div>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="onlyWarn"> sadece şüpheliler</label>
+    </div>
+  </section>
+
+  <div id="failedBox" class="failed" hidden>
+    <div class="failedHead"><b>Okunamayan satırlar</b> <button id="btnFailedClose" class="link">kapat</button></div>
+    <div id="failedList"></div>
+  </div>
+
+  <div id="list" class="list"></div>
+  <p id="empty" class="empty">Henüz nokta yok.<br>Fotoğraf çekin, okunacak bölümü çerçeveye alın.</p>
+
+  <section class="tools">
+    <button id="btnAdd">+ Elle nokta</button>
+    <button id="btnUndo">↶ Son okumayı geri al</button>
+    <button id="btnClear" class="danger">Listeyi temizle</button>
+  </section>
+
+  <footer class="save">
+    <input id="fileName" type="text" placeholder="Dosya adı (ör. parsel_12)" autocomplete="off">
+    <div class="row">
+      <button id="btnSaveNcn" class="primary">NCN kaydet</button>
+      <button id="btnSaveTxt">TXT kaydet</button>
+      <button id="btnShare">Paylaş</button>
+    </div>
+  </footer>
+</main>
+
+<!-- SEÇİM EKRANI -->
+<div id="picker" class="screen" hidden>
+  <div class="bar">
+    <button id="pkCancel">İptal</button>
+    <span class="hint">Köşeleri tabloya oturtun</span>
+    <button id="pkRead" class="primary">Oku</button>
+  </div>
+  <canvas id="pkCanvas"></canvas>
+  <div class="bar bottom">
+    <button id="pkAdd">+ Bölge</button>
+    <button id="pkDel">Bölgeyi sil</button>
+    <button id="pkRot">↻ Döndür</button>
+  </div>
+</div>
+
+<!-- İLERLEME -->
+<div id="busy" class="screen dim" hidden>
+  <div class="card center">
+    <div id="busyTxt">Okunuyor…</div>
+    <div class="progress"><div id="busyBar"></div></div>
+  </div>
+</div>
+
+<!-- NOKTA DÜZENLE -->
+<div id="editor" class="screen dim" hidden>
+  <div class="card sheet">
+    <img id="edImg" alt="" hidden>
+    <div id="edWarn" class="warnTxt"></div>
+    <div id="edAltBox" class="altBox" hidden>
+      <div class="small">Diğer okuma:</div>
+      <code id="edAltTxt"></code>
+      <button id="edAlt">Bunu kullan</button>
+    </div>
+    <label>Nokta adı <input id="edName" type="text" autocomplete="off"></label>
+    <label>Y <input id="edY" type="text" inputmode="decimal" autocomplete="off"></label>
+    <label>X <input id="edX" type="text" inputmode="decimal" autocomplete="off"></label>
+    <label>Z (boş bırakılabilir) <input id="edZ" type="text" inputmode="decimal" autocomplete="off"></label>
+    <div class="row">
+      <button id="edPrev">‹ Önceki</button>
+      <button id="edNext">Sonraki ›</button>
+    </div>
+    <div class="row">
+      <button id="edDel" class="danger">Sil</button>
+      <button id="edCancel">İptal</button>
+      <button id="edOk" class="primary">Tamam</button>
+    </div>
+  </div>
+</div>
+
+<!-- AYARLAR -->
+<div id="settings" class="screen dim" hidden>
+  <div class="card sheet">
+    <h2>Ayarlar</h2>
+    <label>Y tam hane sayısı <input id="stY" type="number" min="3" max="9" inputmode="numeric"></label>
+    <label>X tam hane sayısı <input id="stX" type="number" min="3" max="9" inputmode="numeric"></label>
+    <label class="chk"><input id="stZ" type="checkbox"> Z (yükseklik) değerini oku</label>
+    <p class="small">Tam haneden sonraki rakamlar ondalık sayılır ve nokta ile yazılır. Haneler arasındaki nokta/virgül yok sayılır.</p>
+    <div class="row"><button id="stOk" class="primary">Tamam</button></div>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="lib/tesseract.min.js"></script>
+<script src="parse.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
